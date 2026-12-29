@@ -1,0 +1,20 @@
+<%= tag.tr id: dom_id(event) do %>
+  <td><%= event.received_at.utc.strftime("%Y-%m-%d %H:%M:%S") %></td>
+  <td><code><%= event.event_type %></code></td>
+  <td>
+    <% if event.verification_code %>
+      verification code <strong><%= event.verification_code %></strong>
+    <% else %>
+      <code><%= event.payment_id || "—" %></code>
+    <% end %>
+  </td>
+  <td><%= event.payment_status || "—" %></td>
+  <td>
+    <% if (delivery = event.last_delivery) %>
+      <span class="<%= delivery.success? ? "ok" : "fail" %>"><%= delivery.status_code || delivery.error %></span>
+      <span class="muted"><%= delivery.duration_ms %> ms</span>
+    <% else %>
+      <span class="muted">not yet</span>
+    <% end %>
+  </td>
+<% end %>

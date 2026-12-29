@@ -1,0 +1,40 @@
+<% content_for :title, "#{@endpoint.name} · moyasar-devkit relay" %>
+
+<p><%= link_to "← All endpoints", endpoints_path %></p>
+<h1><%= @endpoint.name %></h1>
+<p>Webhook URL: <code><%= request.base_url + @endpoint.webhook_path %></code></p>
+
+<% if flash[:notice] %><p class="notice"><%= flash[:notice] %></p><% end %>
+<% if flash[:alert] %><p class="alert"><%= flash[:alert] %></p><% end %>
+
+<section>
+  <h2>Moyasar sandbox</h2>
+  <p class="muted">Optional. With sandbox keys the relay can register its own webhook, finish Moyasar's
+    verification step, and trigger test payments. Keys are encrypted at rest; only sk_test_/pk_test_ keys are accepted.</p>
+  <%= form_with scope: :moyasar_keys, url: endpoint_moyasar_keys_path(@endpoint), method: :patch, class: "inline" do |f| %>
+    <%= f.password_field :secret_key, placeholder: @endpoint.moyasar_secret_key.present? ? "secret key set (sk_test_…)" : "sk_test_…", autocomplete: "off" %>
+    <%= f.password_field :publishable_key, placeholder: @endpoint.moyasar_publishable_key.present? ? "publishable key set (pk_test_…)" : "pk_test_…", autocomplete: "off" %>
+    <%= f.submit "Save keys" %>
+  <% end %>
+  <% if @endpoint.moyasar_keys? %>
+    <div class="actions">
+      <%= button_to "Register webhook in Moyasar", endpoint_webhook_registration_path(@endpoint) %>
+      <% Moyasar::TestEvent::KINDS.each do |kind| %>
+        <%= button_to "Trigger #{kind}", endpoint_test_events_path(@endpoint), params: { kind: kind } %>
+      <% end %>
+    </div>
+  <% end %>
+</section>
+
+<%= turbo_stream_from @endpoint, :events %>
+
+<h2>Events <span class="muted">(newest first, live)</span></h2>
+<table>
+  <thead>
+    <tr><th>Received (UTC)</th><th>Type</th><th>Payment</th><th>Status</th><th>Forwarded</th></tr>
+  </thead>
+  <tbody id="events">
+    <%= render partial: "events/event", collection: @events, as: :event %>
+  </tbody>
+</table>
+<% if @events.empty? %><p class="muted" id="no-events">No events yet. Trigger one: <code>mdk trigger payment_paid</code></p><% end %>

@@ -1,0 +1,20 @@
+# Rails secrets: the master key decrypts config/credentials.yml.enc. Never commit it.
+/config/master.key
+/config/credentials/*.key
+
+# Bundler's local config holds machine-specific build flags (OpenSSL path on one Mac).
+/.bundle
+
+# Logs, temporary files, uploads, compiled assets
+/log/*
+!/log/.keep
+/tmp/*
+!/tmp/.keep
+/tmp/pids/*
+!/tmp/pids/
+!/tmp/pids/.keep
+/storage/*
+!/storage/.keep
+/public/assets
+/coverage
+.byebug_history

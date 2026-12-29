@@ -1,0 +1,14 @@
+# Action Cable carries forwarded events to connected CLIs (and live updates to the dashboard).
+# Redis pub/sub lets the Sidekiq process broadcast to WebSockets held by the Puma process.
+development:
+  adapter: redis
+  url: <%= ENV.fetch("REDIS_URL") { "redis://localhost:6379/1" } %>
+  channel_prefix: relay_development
+
+test:
+  adapter: test
+
+production:
+  adapter: redis
+  url: <%= ENV.fetch("REDIS_URL") { "redis://localhost:6379/1" } %>
+  channel_prefix: relay_production

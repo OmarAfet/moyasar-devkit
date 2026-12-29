@@ -1,0 +1,17 @@
+<% content_for :title, "Endpoint created · moyasar-devkit relay" %>
+
+<h1>Endpoint "<%= @endpoint.name %>" created</h1>
+<p class="alert">The CLI token is shown only on this page. Copy it now.</p>
+
+<dl>
+  <dt>Webhook URL (register it in Moyasar)</dt><dd><code><%= @webhook_url %></code></dd>
+  <dt>Shared secret (Moyasar sends it back as <code>secret_token</code>)</dt><dd><code><%= @endpoint.shared_secret %></code></dd>
+  <dt>CLI token</dt><dd><code><%= @cli_token %></code></dd>
+</dl>
+
+<h2>Next</h2>
+<pre><code>mdk login --relay <%= request.base_url %> --token <%= @cli_token %>
+mdk webhook setup        # registers the webhook URL in your Moyasar sandbox
+mdk listen --forward-to http://localhost:3000/webhooks/moyasar</code></pre>
+
+<p><%= link_to "Open the endpoint", endpoint_path(@endpoint) %> · <%= link_to "All endpoints", endpoints_path %></p>

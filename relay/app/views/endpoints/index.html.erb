@@ -1,0 +1,38 @@
+<% content_for :title, "Endpoints · moyasar-devkit relay" %>
+
+<header>
+  <h1>moyasar-devkit relay</h1>
+  <p class="muted">Unofficial. Sandbox (test) events only. Not affiliated with Moyasar.</p>
+</header>
+
+<% if flash[:alert] %><p class="alert"><%= flash[:alert] %></p><% end %>
+
+<section>
+  <h2>New endpoint</h2>
+  <%= form_with scope: :endpoint, url: endpoints_path, class: "inline" do |f| %>
+    <%= f.label :name, "Name" %>
+    <%= f.text_field :name, required: true, maxlength: 80, placeholder: "laptop" %>
+    <%= f.submit "Create" %>
+  <% end %>
+</section>
+
+<section>
+  <h2>Endpoints</h2>
+  <% if @endpoints.empty? %>
+    <p class="muted">No endpoints yet.</p>
+  <% else %>
+    <table>
+      <thead><tr><th>Name</th><th>Webhook path</th><th>Events</th><th>Created</th></tr></thead>
+      <tbody>
+        <% @endpoints.each do |endpoint| %>
+          <tr>
+            <td><%= link_to endpoint.name, endpoint_path(endpoint) %></td>
+            <td><code><%= endpoint.webhook_path %></code></td>
+            <td><%= endpoint.events.size %></td>
+            <td><%= endpoint.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</section>
