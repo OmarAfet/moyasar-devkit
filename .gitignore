@@ -1,0 +1,11 @@
+# Secrets: Moyasar API keys live in .env and must never reach git (the repo is public).
+.env
+.env.*
+!.env.example
+
+# Build output and OS files
+target/
+.DS_Store
+
+# Sandbox check output (webhook payloads from the test account)
+spike/out/
