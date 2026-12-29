@@ -1,0 +1,65 @@
+# Self-hosted relay on one VM: Caddy (HTTPS) -> Rails (Puma behind Thruster) + Sidekiq, PostgreSQL, Redis.
+# Usage on a VM with Docker:  cd deploy && ./generate-env.sh && docker compose up -d --build
+# Then create an endpoint:    docker compose exec web bin/rails relay:endpoint NAME=laptop BASE_URL=https://$RELAY_HOST
+name: moyasar-devkit
+
+x-app-env: &app-env
+  RAILS_ENV: production
+  DATABASE_URL: postgres://relay:${POSTGRES_PASSWORD}@db:5432/relay_production
+  REDIS_URL: redis://redis:6379/1
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      RELAY_HOST: ${RELAY_HOST:?set RELAY_HOST in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+
+  web:
+    build: ../relay
+    restart: unless-stopped
+    env_file: .env
+    environment: *app-env
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  worker:
+    build: ../relay
+    restart: unless-stopped
+    command: ["bundle", "exec", "sidekiq", "-q", "default"]
+    env_file: .env
+    environment: *app-env
+    depends_on: [web]
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./generate-env.sh}
+      POSTGRES_DB: relay_production
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relay -d relay_production"]
+      interval: 5s
+      retries: 12
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    # Sidekiq needs Redis to never evict keys (sidekiq wiki: Using Redis).
+    command: ["redis-server", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pgdata:
+  redisdata:
