@@ -1,0 +1,29 @@
+[package]
+name = "moyasar-devkit"
+version = "0.1.0"
+edition = "2024"
+description = "Unofficial CLI for Moyasar sandbox development: forward webhooks to localhost and trigger test payments"
+license = "MIT"
+repository = "https://github.com/OmarAfet/moyasar-devkit"
+readme = "../README.md"
+keywords = ["moyasar", "payments", "webhooks", "cli", "saudi"]
+categories = ["command-line-utilities", "development-tools"]
+
+[[bin]]
+name = "mdk"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+reqwest = { version = "0.13.6", default-features = false, features = ["json", "rustls-no-provider", "http2"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "time", "signal"] }
+tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
+
+[profile.release]
+strip = true
+lto = "thin"
