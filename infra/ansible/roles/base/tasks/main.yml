@@ -1,0 +1,110 @@
+- name: Check the OS family
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'RedHat'
+      - ansible_facts['distribution_major_version'] | int >= 9
+    fail_msg: "This playbook supports RHEL 9 family hosts (CentOS Stream, Rocky, Alma, Oracle Linux)."
+
+- name: Install base packages
+  ansible.builtin.dnf:
+    name:
+      - chrony
+      - firewalld
+      - dnf-automatic
+      - git
+      - policycoreutils-python-utils
+      - tar
+    state: present
+
+- name: Set the time zone
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+- name: Keep time in sync
+  ansible.builtin.systemd_service:
+    name: chronyd
+    state: started
+    enabled: true
+
+- name: Create the deploy user
+  ansible.builtin.user:
+    name: "{{ deploy_user }}"
+    shell: /bin/bash
+    create_home: true
+
+- name: Authorize SSH keys for the deploy user
+  ansible.posix.authorized_key:
+    user: "{{ deploy_user }}"
+    key: "{{ item }}"
+  loop: "{{ deploy_user_ssh_keys }}"
+
+- name: Harden sshd (keys only, no root login)
+  ansible.builtin.template:
+    src: sshd-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    owner: root
+    group: root
+    mode: "0600"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart sshd
+
+- name: Start firewalld
+  ansible.builtin.systemd_service:
+    name: firewalld
+    state: started
+    enabled: true
+
+- name: Allow only the needed services
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ firewall_services }}"
+
+- name: Close services this host does not use
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: "{{ firewall_services_removed }}"
+
+- name: Configure automatic updates
+  community.general.ini_file:
+    path: /etc/dnf/automatic.conf
+    section: commands
+    option: "{{ item.option }}"
+    value: "{{ item.value }}"
+    mode: "0644"
+  loop:
+    - { option: upgrade_type, value: "{{ automatic_updates }}" }
+    - { option: apply_updates, value: "yes" }
+
+- name: Enable the automatic update timer
+  ansible.builtin.systemd_service:
+    name: dnf-automatic.timer
+    state: started
+    enabled: true
+
+- name: Ensure the sysctl drop-in directory exists (missing on minimal images)
+  ansible.builtin.file:
+    path: /etc/sysctl.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Kernel network hardening
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/60-relay.conf
+    reload: true
+  loop: "{{ sysctl_settings | dict2items }}"
+  vars:
+    sysctl_settings:
+      net.ipv4.conf.all.accept_redirects: 0
+      net.ipv4.conf.all.send_redirects: 0
+      net.ipv4.conf.all.rp_filter: 1
+      net.ipv4.tcp_syncookies: 1

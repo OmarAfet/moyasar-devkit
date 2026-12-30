@@ -1,0 +1,20 @@
+# Account that runs the stack. It is in the docker group, so it is root-equivalent on this host:
+# SSH for it accepts keys only.
+deploy_user: deploy
+deploy_user_ssh_keys: []          # e.g. ["{{ lookup('file', '~/.ssh/id_ed25519.pub') }}"]
+
+timezone: Asia/Riyadh
+
+# firewalld zone services. node_exporter, Prometheus and Grafana are not listed: they stay on
+# the Docker network or on 127.0.0.1 (SSH tunnel).
+firewall_services: [ssh, http, https]
+firewall_services_removed: [cockpit]   # open by default on RHEL 9 images; the relay has no web console
+
+# dnf-automatic applies security updates daily; reboots stay manual.
+automatic_updates: security
+
+relay_repo: https://github.com/OmarAfet/moyasar-devkit.git
+relay_version: main
+relay_dir: /opt/moyasar-devkit
+relay_host: ""                    # public DNS name, e.g. mdk-relay.duckdns.org (required by the relay role)
+relay_monitoring: true            # start the Prometheus/Grafana profile too

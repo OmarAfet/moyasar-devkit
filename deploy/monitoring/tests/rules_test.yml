@@ -1,0 +1,123 @@
+# promtool test rules deploy/monitoring/tests/rules_test.yml   (runs in CI)
+rule_files:
+  - ../rules/relay.yml
+  - ../rules/host.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: relay down fires after 2 minutes, not before
+    interval: 1m
+    input_series:
+      - series: 'up{job="relay", instance="web:80"}'
+        values: "1 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: RelayDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: RelayDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: relay, instance: "web:80" }
+            exp_annotations:
+              summary: "Relay /metrics does not answer"
+              description: "Moyasar webhooks fail and get retried. Check `docker compose ps web` and `docker compose logs web`."
+
+  - name: one 503 from the queue raises a warning at once
+    interval: 1m
+    input_series:
+      - series: 'relay_webhooks_received_total{job="relay", instance="web:80", result="queue_unavailable"}'
+        values: "0 0 1 1"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: WebhookQueueUnavailable
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: WebhookQueueUnavailable
+        exp_alerts:
+          - exp_labels: { severity: warning, job: relay, instance: "web:80", result: queue_unavailable }
+            exp_annotations:
+              summary: "Webhooks answered 503 because the job queue was unavailable"
+              description: "Moyasar retries a failed delivery a few times only. Check Redis (`docker compose logs redis`)."
+
+  - name: a backlog alert needs 5 minutes over 60 seconds
+    interval: 1m
+    input_series:
+      - series: 'relay_sidekiq_queue_latency_seconds{job="relay", instance="web:80", queue="default"}'
+        values: "0 90 120 150 180 210 240 270"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ForwardQueueBacklog
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ForwardQueueBacklog
+        exp_alerts:
+          - exp_labels: { severity: warning, job: relay, instance: "web:80", queue: default }
+            exp_annotations:
+              summary: "Oldest forward job has waited 4m 0s"
+              description: "Developers see events late. Check worker CPU and `relay_sidekiq_retry_size`."
+
+  - name: a few wrong secrets do not page, a steady stream does
+    interval: 1m
+    input_series:
+      # 3 per minute = 0.05/s: below the 0.2/s threshold.
+      - series: 'relay_webhooks_received_total{job="relay", instance="web:80", result="unauthorized"}'
+        values: "0+3x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: WebhookUnauthorizedSpike
+        exp_alerts: []
+
+  - name: guessing at 30 per minute fires after 10 minutes
+    interval: 1m
+    input_series:
+      - series: 'relay_webhooks_received_total{job="relay", instance="web:80", result="unauthorized"}'
+        values: "0+30x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: WebhookUnauthorizedSpike
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "Many webhook requests with a wrong secret_token"
+              description: "Someone is guessing, or the endpoint secret no longer matches the Moyasar webhook. Run `mdk doctor`."
+
+  - name: memory alert
+    interval: 1m
+    input_series:
+      - series: 'node_memory_MemAvailable_bytes{instance="node-exporter:9100", job="node"}'
+        values: "500x10"
+      - series: 'node_memory_MemTotal_bytes{instance="node-exporter:9100", job="node"}'
+        values: "10000x10"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: HostMemoryLow
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: "node-exporter:9100", job: node }
+            exp_annotations:
+              summary: "Less than 10% memory available on node-exporter:9100"
+              description: "The kernel may kill PostgreSQL or Redis. Check `docker stats`."
+
+  - name: a disk that will fill within a day fires after an hour; tmpfs is ignored
+    interval: 1m
+    input_series:
+      # 100 GB xfs root losing 100 MB a minute, already below 25% free.
+      - series: 'node_filesystem_avail_bytes{instance="node-exporter:9100", job="node", mountpoint="/", fstype="xfs"}'
+        values: "20000000000-100000000x90"
+      - series: 'node_filesystem_size_bytes{instance="node-exporter:9100", job="node", mountpoint="/", fstype="xfs"}'
+        values: "100000000000x90"
+      - series: 'node_filesystem_avail_bytes{instance="node-exporter:9100", job="node", mountpoint="/run", fstype="tmpfs"}'
+        values: "9000000-100000x90"
+      - series: 'node_filesystem_size_bytes{instance="node-exporter:9100", job="node", mountpoint="/run", fstype="tmpfs"}'
+        values: "10000000x90"
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: HostDiskWillFill
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: HostDiskWillFill
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: "node-exporter:9100", job: node, mountpoint: "/", fstype: xfs }
+            exp_annotations:
+              summary: "Disk / fills within 24 h at the current rate"
+              description: "Usual causes: Docker images (`docker system df`) and PostgreSQL WAL."

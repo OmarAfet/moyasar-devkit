@@ -52,7 +52,9 @@ Rails.application.configure do
   relay_host = ENV["RELAY_HOST"].presence || ENV["RENDER_EXTERNAL_HOSTNAME"].presence
   if relay_host
     config.hosts << relay_host
-    config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+    # /up for load balancers; /metrics for Prometheus, which calls the container by its Compose
+    # name ("web"). /metrics still needs the bearer token, and Caddy blocks it from the internet.
+    config.host_authorization = { exclude: ->(request) { request.path.in?(%w[/up /metrics]) } }
   end
 
   # Redis also holds the rate-limit counters, so limits hold across Puma workers.

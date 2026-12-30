@@ -98,15 +98,28 @@ environment or `./.env`. Live keys (`sk_live_`, `pk_live_`) are refused.
   HttpOnly, SameSite=Strict cookie.
 - Per-endpoint rate limit, 256 KB body limit, Host-header allow list in production, and the OTP
   is sent only to `api.moyasar.com`.
-- CI runs Brakeman, bundler-audit, RuboCop and Clippy.
+- CI runs Brakeman, bundler-audit, RuboCop, Clippy, ansible-lint and TFLint.
 
 ## Tests
 
 ```sh
-cd relay && bin/rails test          # 54 tests: webhooks, API, jobs, Action Cable, Moyasar client (WebMock)
+cd relay && bin/rails test          # 58 tests: webhooks, API, jobs, Action Cable, metrics, Moyasar client (WebMock)
 cd cli && cargo test                # 12 tests: protocol parsing, config, keys, doctor
 scripts/e2e-local.sh                # fake webhook -> relay -> mdk listen -> local app, replay, retry
+cd infra/terraform/oci && terraform test   # 5 runs on a mocked OCI provider
+infra/ansible/tests/converge.sh     # playbook twice on CentOS Stream 9; second run must change nothing
+cd deploy/monitoring/tests && promtool test rules rules_test.yml   # alert thresholds and timing
 ```
+
+CI also starts the full Compose stack with monitoring and fails unless every Prometheus target
+is up.
+
+## Infrastructure
+
+[`infra/`](infra/README.md): Terraform for an Oracle Cloud Always Free VM in Riyadh (VCN, subnet,
+security list, A1 instance), an Ansible playbook that hardens a RHEL 9 family host and deploys
+the stack, and a Prometheus, Alertmanager and Grafana stack with 14 tested alert rules. The live
+relay runs on Render; the Terraform is tested but not applied (see the infra README).
 
 ## Design decisions
 

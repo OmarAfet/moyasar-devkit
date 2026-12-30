@@ -2,5 +2,7 @@
 # must be open). It proxies HTTP and WebSocket (Action Cable) traffic to the Rails container.
 {$RELAY_HOST} {
 	encode gzip
+	# Prometheus scrapes /metrics on the private network; the internet never needs it.
+	respond /metrics 404
 	reverse_proxy web:80
 }

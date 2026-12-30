@@ -1,0 +1,19 @@
+# Alertmanager routes alerts from Prometheus. The default receiver drops them, so the stack runs
+# with no outside account; alerts still show at http://localhost:9093 (SSH tunnel).
+# To get a message, add a receiver, e.g. a Telegram bot or an email (SMTP) account:
+#   https://prometheus.io/docs/alerting/latest/configuration/#receiver-integration-settings
+route:
+  receiver: "null"
+  group_by: [alertname, severity]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: "null"
+
+inhibit_rules:
+  # When the relay is down, its other alerts are noise.
+  - source_matchers: [alertname = RelayDown]
+    target_matchers: [job = relay]
+    equal: [instance]

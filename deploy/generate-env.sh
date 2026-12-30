@@ -19,6 +19,8 @@ SECRET_KEY_BASE=$(hex 64)
 ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY=$(hex 16)
 ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY=$(hex 16)
 ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT=$(hex 16)
+METRICS_TOKEN=$(hex 32)
+GRAFANA_ADMIN_PASSWORD=$(hex 16)
 ENV
 echo "Wrote deploy/.env (mode 600). Dashboard login: user ${RELAY_ADMIN_USER:-admin}, password in deploy/.env."
 echo "Back it up: losing the encryption keys makes stored endpoint secrets unreadable."

@@ -1,0 +1,77 @@
+# Alerts for the relay. Each one names what breaks for the developer and the first thing to check.
+groups:
+  - name: relay
+    rules:
+      - alert: RelayDown
+        expr: up{job="relay"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Relay /metrics does not answer"
+          description: "Moyasar webhooks fail and get retried. Check `docker compose ps web` and `docker compose logs web`."
+
+      - alert: RelayDependencyDown
+        expr: relay_dependency_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Relay cannot reach {{ $labels.dependency }}"
+          description: "PostgreSQL down: events cannot be stored. Redis down: events are refused with 503 and Moyasar retries them."
+
+      - alert: WebhookQueueUnavailable
+        expr: increase(relay_webhooks_received_total{result="queue_unavailable"}[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Webhooks answered 503 because the job queue was unavailable"
+          description: "Moyasar retries a failed delivery a few times only. Check Redis (`docker compose logs redis`)."
+
+      - alert: ForwardingStopped
+        expr: relay_sidekiq_processes == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No Sidekiq process is running"
+          description: "Events are stored but never reach `mdk listen`. Check `docker compose ps worker`."
+
+      - alert: ForwardQueueBacklog
+        expr: relay_sidekiq_queue_latency_seconds{queue="default"} > 60
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Oldest forward job has waited {{ $value | humanizeDuration }}"
+          description: "Developers see events late. Check worker CPU and `relay_sidekiq_retry_size`."
+
+      - alert: DeadJobs
+        expr: relay_sidekiq_dead_size > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} job(s) in the Sidekiq dead set"
+          description: "A forward or a webhook verification failed after all retries. Inspect them in a Rails console."
+
+      - alert: WebhookUnauthorizedSpike
+        expr: sum(rate(relay_webhooks_received_total{result="unauthorized"}[5m])) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Many webhook requests with a wrong secret_token"
+          description: "Someone is guessing, or the endpoint secret no longer matches the Moyasar webhook. Run `mdk doctor`."
+
+      - alert: WebhookSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(relay_http_request_duration_seconds_bucket{action="Webhooks::MoyasarController#create"}[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 webhook response time is {{ $value | humanizeDuration }}"
+          description: "Moyasar times out slow deliveries and retries them. Check PostgreSQL load."

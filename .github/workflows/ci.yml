@@ -96,3 +96,80 @@ jobs:
       - run: bin/rails db:prepare
         working-directory: relay
       - run: scripts/e2e-local.sh
+
+  terraform:
+    name: Terraform (fmt, validate, TFLint, mocked tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform/oci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+      - uses: terraform-linters/setup-tflint@v6
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      - run: terraform test
+      - run: tflint --init && tflint --format compact
+
+  ansible:
+    name: Ansible (lint, converge twice on CentOS Stream 9)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/ansible
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install ansible ansible-lint
+      - run: ansible-galaxy collection install -r requirements.yml
+      - run: ansible-lint
+      - run: tests/converge.sh
+
+  monitoring:
+    name: Monitoring config (promtool, amtool, Compose)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prometheus config and rule unit tests
+        run: |
+          promtool() { docker run --rm -v "$PWD/deploy/monitoring:/m" -w /m --entrypoint promtool prom/prometheus:v3.17.0 "$@"; }
+          promtool check config --syntax-only prometheus.yml
+          promtool check rules rules/relay.yml rules/host.yml
+          docker run --rm -v "$PWD/deploy/monitoring:/m" -w /m/tests --entrypoint promtool prom/prometheus:v3.17.0 test rules rules_test.yml
+      - name: Alertmanager config
+        run: docker run --rm -v "$PWD/deploy/monitoring:/m" --entrypoint amtool prom/alertmanager:v0.35.1 check-config /m/alertmanager.yml
+      - name: Compose file
+        working-directory: deploy
+        run: |
+          RELAY_HOST=relay.example.org ./generate-env.sh
+          docker compose --profile monitoring config -q
+
+  stack:
+    name: Full stack smoke test (relay + monitoring in Docker Compose)
+    needs: [relay, monitoring]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy
+    steps:
+      - uses: actions/checkout@v7
+      - run: RELAY_HOST=localhost ./generate-env.sh
+      - run: docker compose --profile monitoring up -d --build --wait --wait-timeout 300
+      - name: Every Prometheus target is up and the relay answers
+        run: |
+          for i in $(seq 30); do
+            down=$(curl -fsS http://127.0.0.1:9090/api/v1/targets \
+              | jq '[.data.activeTargets[] | select(.health != "up")] | length')
+            [ "$down" = 0 ] && break
+            sleep 5
+          done
+          curl -fsS http://127.0.0.1:9090/api/v1/targets | jq -r '.data.activeTargets[] | "\(.labels.job) \(.health) \(.lastError)"'
+          [ "$down" = 0 ]
+          curl -fsSk https://localhost/up
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/metrics)" = 404
+      - if: failure()
+        run: docker compose --profile monitoring logs --tail 100

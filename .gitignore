@@ -9,3 +9,14 @@ target/
 
 # Sandbox check output (webhook payloads from the test account)
 spike/out/
+
+# Terraform: provider cache, state (holds IPs and OCIDs) and real variable values
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# Ansible: inventory that Terraform writes for a real host
+infra/ansible/inventory/oci.ini

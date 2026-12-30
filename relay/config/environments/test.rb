@@ -23,6 +23,7 @@ Rails.application.configure do
   # A real store so the webhook rate limit can be tested (5 requests per minute in tests).
   config.cache_store = :memory_store
   config.x.webhook_rate_limit = 5
+  config.x.metrics_token = "test-metrics-token"
 
   # The app uses Sidekiq; tests use Active Job's test adapter so jobs are checked, not run.
   config.active_job.queue_adapter = :test

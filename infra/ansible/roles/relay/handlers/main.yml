@@ -1,0 +1,9 @@
+- name: Start or update the stack
+  ansible.builtin.command:
+    cmd: >-
+      docker compose {{ '--profile monitoring' if relay_monitoring else '' }}
+      up -d --build --remove-orphans
+    chdir: "{{ relay_dir }}/deploy"
+  become: true
+  become_user: "{{ deploy_user }}"
+  changed_when: true

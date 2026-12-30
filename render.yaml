@@ -35,6 +35,9 @@ services:
         generateValue: true
       - key: SECRET_KEY_BASE
         generateValue: true
+      # Bearer token for /metrics (Prometheus). Without it /metrics answers 404.
+      - key: METRICS_TOKEN
+        generateValue: true
       - key: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
         generateValue: true
       - key: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY

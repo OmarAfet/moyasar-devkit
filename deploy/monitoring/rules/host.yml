@@ -1,0 +1,55 @@
+# Host and data-store alerts (node_exporter, postgres_exporter, redis_exporter).
+groups:
+  - name: host
+    rules:
+      - alert: HostMemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Less than 10% memory available on {{ $labels.instance }}"
+          description: "The kernel may kill PostgreSQL or Redis. Check `docker stats`."
+
+      - alert: HostDiskWillFill
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{fstype=~"ext4|xfs|btrfs"}[6h], 24 * 3600) < 0
+          and node_filesystem_avail_bytes{fstype=~"ext4|xfs|btrfs"} / node_filesystem_size_bytes < 0.25
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk {{ $labels.mountpoint }} fills within 24 h at the current rate"
+          description: "Usual causes: Docker images (`docker system df`) and PostgreSQL WAL."
+
+      - alert: HostCpuHigh
+        expr: 1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.9
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU above 90% for 15 minutes on {{ $labels.instance }}"
+
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "postgres_exporter cannot connect to PostgreSQL"
+
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "redis_exporter cannot connect to Redis"
+
+      - alert: RedisEvictions
+        expr: increase(redis_evicted_keys_total[10m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis evicted keys"
+          description: "Sidekiq needs maxmemory-policy noeviction; an evicted key is a lost job."

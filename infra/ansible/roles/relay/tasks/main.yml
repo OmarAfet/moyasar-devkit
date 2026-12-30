@@ -1,0 +1,47 @@
+- name: Require the public host name
+  ansible.builtin.assert:
+    that: relay_host | length > 0
+    fail_msg: "Set relay_host (the DNS name that points at this server)."
+
+- name: Create the checkout directory
+  ansible.builtin.file:
+    path: "{{ relay_dir }}"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0750"
+
+- name: Check out the repository
+  ansible.builtin.git:
+    repo: "{{ relay_repo }}"
+    dest: "{{ relay_dir }}"
+    version: "{{ relay_version }}"
+  become: true
+  become_user: "{{ deploy_user }}"
+  notify: Start or update the stack
+
+# generate-env.sh refuses to overwrite deploy/.env: new encryption keys would make stored
+# secrets unreadable. So secrets are created once and never touched by Ansible again.
+- name: Generate secrets on the first run only
+  ansible.builtin.command:
+    cmd: ./generate-env.sh
+    chdir: "{{ relay_dir }}/deploy"
+    creates: "{{ relay_dir }}/deploy/.env"
+  environment:
+    RELAY_HOST: "{{ relay_host }}"
+  become: true
+  become_user: "{{ deploy_user }}"
+  notify: Start or update the stack
+
+- name: Apply a new checkout before the health check
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for the relay health check
+  ansible.builtin.uri:
+    url: "https://{{ relay_host }}/up"
+    status_code: 200
+  register: relay_health
+  retries: 30
+  delay: 10
+  until: relay_health.status == 200
+  changed_when: false

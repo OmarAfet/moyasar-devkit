@@ -52,5 +52,9 @@ module Relay
 
     # Webhook requests allowed per endpoint per minute (Rails 8 built-in rate limiting).
     config.x.webhook_rate_limit = ENV.fetch("WEBHOOK_RATE_LIMIT", 120).to_i
+
+    # Bearer token Prometheus sends to /metrics. Unset means /metrics answers 404: metric labels
+    # name controllers and queues, which a public page should not show.
+    config.x.metrics_token = ENV["METRICS_TOKEN"].presence
   end
 end

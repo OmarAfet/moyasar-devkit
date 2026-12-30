@@ -112,6 +112,29 @@ Sidekiq inside Puma for one-process hosts. Production allows only `RELAY_HOST` (
   scope; an embedded form on your own page puts the page scripts in scope (SAQ A-EP:
   requirements 6.4.3 and 11.6.1).
 
+## 4b. Infrastructure: Terraform, Ansible, Prometheus
+
+- **Terraform** (`infra/terraform/oci`) describes resources; `plan` shows the difference between
+  the code and the state file, `apply` makes it real. Order comes from references
+  (`oci_core_subnet.public` uses `oci_core_vcn.relay.id`, so the VCN is created first).
+  `variable` validation and `lifecycle.precondition` stop a bad plan before any API call.
+  `terraform test` with `mock_provider` runs the plan logic with fake API answers.
+- **VCN pieces**: the internet gateway gives the VCN a route to the internet; the route table
+  sends `0.0.0.0/0` there; the security list is a stateful firewall for the subnet (replies are
+  allowed by themselves). In AWS terms: VPC, IGW, route table, security group/NACL.
+- **Ansible** (`infra/ansible`) connects over SSH and runs modules that describe an end state
+  ("package present", "service started"). Idempotent: a second run changes nothing. Handlers run
+  once at the end, only if a task reported a change (sshd restarts only when its config changed).
+  `validate: sshd -t -f %s` refuses a config that would lock you out.
+- **Prometheus** pulls (`scrape`) `/metrics` every 15 s. Counter: only goes up
+  (`relay_webhooks_received_total`); use `rate()` or `increase()`. Gauge: goes up and down
+  (`relay_sidekiq_queue_size`). Histogram: buckets for `histogram_quantile(0.95, ...)`.
+  An alert fires only after its expression is true for the whole `for:` duration.
+  Alertmanager groups, silences and routes alerts; inhibition hides relay alerts while the relay
+  is down.
+- Why metric labels never hold a path here: the webhook path has the secret token, and every
+  distinct label value is a new time series (cardinality).
+
 ## 5. Likely interview questions
 
 1. *Why store the event before answering 200?* So a crash after the answer cannot lose it; the
@@ -136,6 +159,16 @@ Sidekiq inside Puma for one-process hosts. Production allows only `RELAY_HOST` (
    cookie set after basic auth; the Connection accepts either it or a Bearer token.
 10. *What would you add for production use?* Metrics (Prometheus), structured logs, alerting on
     forward failures, data retention (delete events after N days), per-endpoint quotas.
+
+Infrastructure:
+- Walk through what happens on `terraform apply` for this VM, and what the state file is for.
+  Where would you keep state for a team? (Remote backend with locking, e.g. OCI Object Storage.)
+- How do you stop someone opening SSH to the world? (Variable validation; review of `plan`.)
+- What makes an Ansible role idempotent? Why are `command` tasks risky, and how do `creates:`
+  and `changed_when:` help?
+- Why is the dead set alert `for: 15m` but `RelayDown` `for: 2m`?
+- A webhook p95 alert fires. What do you check, in order?
+- CentOS 7/8 are end of life. What would you run instead, and why does the playbook still work?
 
 ## 6. Exercises (do these by hand)
 

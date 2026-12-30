@@ -10,40 +10,48 @@ module Webhooks
     # path_parameters, not params: reading params makes Rails parse the JSON body first, and a
     # broken body would then raise before this controller can answer 400.
     rate_limit to: Rails.configuration.x.webhook_rate_limit, within: 1.minute,
-               by: -> { request.path_parameters[:token] }, with: -> { head :too_many_requests }
+               by: -> { request.path_parameters[:token] }, with: -> { count_and_head(:rate_limited, :too_many_requests) }
 
     def create
       endpoint = Endpoint.find_by(token: request.path_parameters[:token])
-      return head :not_found unless endpoint
-      return head :content_too_large if request.raw_post.bytesize > MAX_BODY_BYTES
+      return count_and_head(:not_found, :not_found) unless endpoint
+      return count_and_head(:too_large, :content_too_large) if request.raw_post.bytesize > MAX_BODY_BYTES
 
       body = JSON.parse(request.raw_post)
-      return head :bad_request unless body.is_a?(Hash)
-      return head :unauthorized unless endpoint.secret_matches?(body["secret_token"])
+      return count_and_head(:bad_request, :bad_request) unless body.is_a?(Hash)
+      return count_and_head(:unauthorized, :unauthorized) unless endpoint.secret_matches?(body["secret_token"])
 
       # This relay is for sandbox data. It never stores a live payment.
       if body["live"] == true
+        RelayMetrics.webhook_received(:live_refused)
         return render json: { error: "live events are refused: this relay accepts sandbox (test) events only" },
                       status: :unprocessable_content
       end
 
       event = store(endpoint, body)
-      return head :ok unless event.previously_new_record?
+      return count_and_head(:duplicate, :ok) unless event.previously_new_record?
 
       # If the job cannot be queued (Redis down), drop the event and answer 503: Moyasar's retry
       # then stores and queues it again. Keeping it would make the retry look like a duplicate,
       # and the event would never be forwarded.
       unless enqueue_forward(event)
         event.destroy
-        return head :service_unavailable
+        return count_and_head(:queue_unavailable, :service_unavailable)
       end
       VerifyWebhookJob.perform_later(event) if event.event_type == "webhook_verification"
+      RelayMetrics.webhook_received(:accepted)
       head :ok
     rescue JSON::ParserError, KeyError, ActionDispatch::Http::Parameters::ParseError
-      head :bad_request
+      count_and_head(:bad_request, :bad_request)
     end
 
     private
+
+    # Counts the result in relay_webhooks_received_total, then answers with the status.
+    def count_and_head(result, status)
+      RelayMetrics.webhook_received(result)
+      head status
+    end
 
     def enqueue_forward(event)
       job = ForwardEventJob.perform_later(event)

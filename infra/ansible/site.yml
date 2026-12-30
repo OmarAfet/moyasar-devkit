@@ -1,0 +1,14 @@
+# Configures a RHEL-family host (CentOS Stream 9, Rocky/Alma 9, Oracle Linux 9) for the relay:
+#   ansible-playbook site.yml                   # host from infra/terraform/oci
+#   ansible-playbook site.yml --tags base,docker # OS and Docker only
+# Running it twice must report changed=0 the second time (tests/converge.sh checks this).
+- name: Relay host
+  hosts: relay
+  become: true
+  roles:
+    - role: base
+      tags: [base]
+    - role: docker
+      tags: [docker]
+    - role: relay
+      tags: [relay]
