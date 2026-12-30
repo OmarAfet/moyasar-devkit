@@ -7,7 +7,7 @@ reachable. Two zero-cost paths. Facts about providers were read from their own p
 | Path | Card needed | Always on | Cost |
 |---|---|---|---|
 | A. Oracle Cloud Always Free VM + Docker Compose (this folder) | Yes, for identity (temporary hold) | Yes | 0 |
-| B. Render free web service | No | No: sleeps after 15 min idle, wakes in about 1 min | 0 |
+| B. Render free plan (`render.yaml`, chosen) | No | No: sleeps after 15 min idle, wakes in about 1 min | 0 |
 
 GitHub Pages cannot host the relay: it serves static files only and cannot receive a POST.
 
@@ -52,22 +52,32 @@ under 20% CPU, network and memory use for 7 days, so give the VM about 1 OCPU / 
 
 Update: `git pull && docker compose up -d --build`. Logs: `docker compose logs -f web worker`.
 
-## B. Render (no card)
+## B. Render (no card): the chosen path
 
-Render's free web service has 512 MB RAM and sleeps after 15 minutes without traffic; the first
-request then takes about a minute ([Render docs](https://render.com/docs/free)). Moyasar retries a
-failed delivery after about 1 and 10 minutes, so a sleeping relay still gets the event, a little
-late. Free PostgreSQL on Render expires after 30 days; a free PostgreSQL from another provider
-(for example Aiven) avoids that.
+`render.yaml` at the repository root is a Render Blueprint. It creates the relay (Docker web
+service), PostgreSQL and Key Value (Redis) on free plans in Frankfurt, Render's region closest to
+Saudi Arabia, and generates every secret.
 
-1. New **Key Value** (free) → copy its internal URL as `REDIS_URL`.
-2. New **PostgreSQL** (free, or an external free one) → `DATABASE_URL`.
-3. New **Web Service** from this repository: runtime Docker, root directory `relay`,
-   plan Free. Environment variables: `DATABASE_URL`, `REDIS_URL`, `SIDEKIQ_EMBEDDED=1`
-   (one process runs both web and jobs), `RELAY_HOST` (the `onrender.com` host name),
-   `RELAY_ADMIN_USER`, `RELAY_ADMIN_PASSWORD`, `SECRET_KEY_BASE` and the three
-   `ACTIVE_RECORD_ENCRYPTION_*` keys (generate them with `deploy/generate-env.sh` locally and copy).
-4. Create an endpoint from the Render shell: `bin/rails relay:endpoint NAME=laptop BASE_URL=https://<host>`.
+1. Sign in at [render.com](https://render.com) with GitHub, and let Render read this repository.
+2. **New → Blueprint** → choose the repository → **Apply**.
+3. Wait for the first deploy (the Docker build takes several minutes), then open
+   `https://<service host>/up`; it answers 200. Render shows the host name on the service page
+   (for example `moyasar-devkit-relay.onrender.com`; Render adds a suffix if the name is taken).
+4. Open `https://<service host>/`. User `admin`; the password is `RELAY_ADMIN_PASSWORD` on the
+   service's **Environment** page. Create an endpoint and copy the CLI token (shown once).
+5. On your laptop:
+   ```sh
+   mdk login --relay https://<service host> --token mdk_...
+   mdk webhook setup      # registers the relay URL in your Moyasar sandbox
+   mdk doctor
+   mdk listen --forward-to http://localhost:3000/webhooks/moyasar
+   ```
 
-While `mdk listen` is connected the relay can still sleep, because Render counts only incoming
-traffic. Run `mdk listen` when you test, and expect the first event after a pause to be late.
+Free-plan limits ([Render docs](https://render.com/docs/free), read 2026-12-30):
+- The web service sleeps after 15 minutes without incoming traffic and takes about a minute to
+  wake. Moyasar retries a failed delivery after about 1 and 10 minutes, so a sleeping relay still
+  gets the event, a little late. Incoming traffic from `mdk listen` is light, so expect sleeps.
+- Free PostgreSQL expires after 30 days. Then create a new free database (sandbox data only) or
+  point `DATABASE_URL` at a free PostgreSQL elsewhere.
+- Key Value is 25 MB and not persisted. Events are stored in PostgreSQL, so `mdk replay` can resend
+  any job lost in a restart.

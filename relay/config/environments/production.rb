@@ -22,13 +22,15 @@ Rails.application.configure do
   # config.asset_host = "http://assets.example.com"
 
   # Assume all access to the app is happening through a SSL-terminating reverse proxy.
-  # config.assume_ssl = true
+  # Render and Caddy end TLS in front of the app, so every request reached it over HTTPS.
+  # Without this, request.base_url (used to build webhook URLs) would start with http://.
+  config.assume_ssl = true
 
   # Force all access to the app over SSL, use Strict-Transport-Security, and use secure cookies.
-  # config.force_ssl = true
+  config.force_ssl = true
 
   # Skip http-to-https redirect for the default health check endpoint.
-  # config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
+  config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
 
   # Log to STDOUT with the current request id as a default log tag.
   config.log_tags = [ :request_id ]
@@ -46,8 +48,10 @@ Rails.application.configure do
   # Replace the default in-process memory cache store with a durable alternative.
   # Accept requests only for the relay's own host name (blocks Host-header attacks).
   # /up stays open so health checks work by IP.
-  if ENV["RELAY_HOST"].present?
-    config.hosts << ENV["RELAY_HOST"]
+  # On Render, RENDER_EXTERNAL_HOSTNAME holds the service's own host name.
+  relay_host = ENV["RELAY_HOST"].presence || ENV["RENDER_EXTERNAL_HOSTNAME"].presence
+  if relay_host
+    config.hosts << relay_host
     config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
   end
 

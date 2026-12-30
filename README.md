@@ -43,7 +43,7 @@ Moyasar sandbox --POST /hooks/:token--> relay (Rails 8.1)
 |---|---|---|
 | Relay | Ruby 3.4, Rails 8.1, PostgreSQL, Redis, Sidekiq, Action Cable, Hotwire | [`relay/`](relay) |
 | CLI `mdk` | Rust, tokio, reqwest, tungstenite | [`cli/`](cli) |
-| Deploy | Docker Compose, Caddy (automatic HTTPS) | [`deploy/`](deploy) |
+| Deploy | Render Blueprint (free), or Docker Compose with Caddy (automatic HTTPS) | [`render.yaml`](render.yaml), [`deploy/`](deploy) |
 
 The relay never needs your Moyasar keys for forwarding. Sandbox keys are optional: with them,
 the dashboard can register its own webhook, finish Moyasar's 6-digit verification step without
@@ -67,8 +67,9 @@ mdk login --relay http://localhost:3000 --token mdk_...
 mdk listen --forward-to http://localhost:4000/webhooks/moyasar
 ```
 
-Moyasar can only reach a public HTTPS URL, so real sandbox events need a deployed relay:
-see [`deploy/README.md`](deploy/README.md) (free options).
+Moyasar can only reach a public HTTPS URL, so real sandbox events need a deployed relay. The
+free path is a Render Blueprint ([`render.yaml`](render.yaml)): New → Blueprint → this repository.
+Details and a self-hosted option: [`deploy/README.md`](deploy/README.md).
 
 ## CLI
 

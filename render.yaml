@@ -1,0 +1,56 @@
+# Render Blueprint: creates the relay (Docker web service), PostgreSQL and Key Value (Redis) on
+# free plans, in one step: Render dashboard -> New -> Blueprint -> this repository.
+# Spec: https://render.com/docs/blueprint-spec (checked 2026-12-30).
+# Frankfurt is Render's region closest to Saudi Arabia; all three must share a region.
+
+services:
+  - type: web
+    name: moyasar-devkit-relay
+    runtime: docker
+    plan: free
+    region: frankfurt
+    rootDir: relay
+    # Puma directly, not Thruster: Render sets PORT and config/puma.rb binds to it. The image's
+    # entrypoint runs db:prepare first, because the command ends in "./bin/rails server".
+    dockerCommand: ./bin/rails server
+    healthCheckPath: /up
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: moyasar-devkit-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: moyasar-devkit-redis
+          property: connectionString
+      # A free web service is one process, so Sidekiq runs inside Puma.
+      - key: SIDEKIQ_EMBEDDED
+        value: "1"
+      - key: RELAY_ADMIN_USER
+        value: admin
+      - key: RELAY_ADMIN_PASSWORD
+        generateValue: true
+      - key: SECRET_KEY_BASE
+        generateValue: true
+      - key: ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+        generateValue: true
+      - key: ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+        generateValue: true
+      - key: ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+        generateValue: true
+
+  - type: keyvalue
+    name: moyasar-devkit-redis
+    plan: free
+    region: frankfurt
+    ipAllowList: [] # private network only
+    maxmemoryPolicy: noeviction # Sidekiq must never lose a queued job
+
+databases:
+  - name: moyasar-devkit-db
+    plan: free
+    region: frankfurt
+    databaseName: relay_production
+    user: relay
+    ipAllowList: [] # private network only
