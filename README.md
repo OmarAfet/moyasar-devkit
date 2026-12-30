@@ -115,12 +115,14 @@ How every part works is explained in [`docs/LEARNING.md`](docs/LEARNING.md).
 
 ## Status
 
-- Checked against the real Moyasar sandbox on 2026-12-30: `mdk trigger` (paid, failed, refunded),
-  `mdk webhook list`, the live-key refusal, the relay's Ruby client (the same three triggers and
-  error mapping), and webhook creation plus Moyasar's delivery attempts
-  ([`spike/sandbox_check.py`](spike/sandbox_check.py)).
-- Checked locally end to end: [`scripts/e2e-local.sh`](scripts/e2e-local.sh).
-- Not yet checked: real Moyasar events through a deployed relay to `mdk listen` (needs hosting).
+- **Verified end to end on 2026-12-30**, with the relay deployed on Render's free plan
+  (`render.yaml`): `mdk trigger` made the Moyasar sandbox send `payment_paid`, `payment_failed`
+  and `payment_refunded`; each reached a local app through the relay and `mdk listen` within
+  about 2 seconds, with `secret_token` restored; Moyasar's attempts log showed every delivery
+  succeeded, and `mdk doctor` passed all checks.
+- Also checked against the real sandbox: `mdk webhook setup` (registered and verified), the
+  live-key refusal, and the relay's Ruby client (triggers and 401 error mapping).
+- Checked locally on every push in CI: [`scripts/e2e-local.sh`](scripts/e2e-local.sh).
 - Not automated: card payments that need a 3-D Secure browser step, Apple Pay, Samsung Pay.
 
 ## License
