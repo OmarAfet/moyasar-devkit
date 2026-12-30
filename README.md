@@ -107,7 +107,7 @@ cd relay && bin/rails test          # 58 tests: webhooks, API, jobs, Action Cabl
 cd cli && cargo test                # 12 tests: protocol parsing, config, keys, doctor
 scripts/e2e-local.sh                # fake webhook -> relay -> mdk listen -> local app, replay, retry
 cd infra/terraform/oci && terraform test   # 5 runs on a mocked OCI provider
-infra/ansible/tests/converge.sh     # playbook twice on CentOS Stream 9; second run must change nothing
+infra/ansible/tests/converge.sh     # whole playbook twice on CentOS Stream 9: deploys, then must change nothing
 cd deploy/monitoring/tests && promtool test rules rules_test.yml   # alert thresholds and timing
 ```
 

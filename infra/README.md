@@ -53,10 +53,13 @@ Targets RHEL 9 family hosts: CentOS Stream 9, Rocky, Alma, Oracle Linux 9.
 | `docker` | Docker CE and the Compose plugin from Docker's repository, log rotation, `live-restore` |
 | `relay` | Checkout as the deploy user, secrets generated once (never overwritten), `docker compose up` only when the checkout changed, then waits for `https://<host>/up` |
 
-`tests/converge.sh` runs `base` and `docker` against a CentOS Stream 9 container with systemd,
-twice. It passes only if the second run reports `changed=0`, Docker runs a container inside the
-host, firewalld allows exactly what it should, and `sshd -T` shows the hardening. CI runs it on
-every push; ansible-lint passes at the `production` profile.
+`tests/converge.sh` runs the whole playbook (`base`, `docker`, `relay`) against a CentOS Stream 9
+container with systemd, twice. The `relay` role deploys the commit under test with
+`relay_host=localhost` and Caddy's local certificate. It passes only if the relay answers `/up`
+through Caddy, the second run reports `changed=0`, Docker runs a container inside the host,
+firewalld allows exactly what it should, and `sshd -T` shows the hardening. CI runs it on every
+push; ansible-lint passes at the `production` profile. The monitoring profile is off in this test:
+node_exporter needs the host's `/` as a shared mount, which a container does not have.
 
 ## 3. Monitoring (`deploy/monitoring`)
 

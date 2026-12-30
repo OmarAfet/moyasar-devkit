@@ -1,7 +1,8 @@
+# `| bool`: a value from -e arrives as a string, and the string "false" is truthy in Jinja.
 - name: Start or update the stack
   ansible.builtin.command:
     cmd: >-
-      docker compose {{ '--profile monitoring' if relay_monitoring else '' }}
+      docker compose {{ '--profile monitoring' if relay_monitoring | bool else '' }}
       up -d --build --remove-orphans
     chdir: "{{ relay_dir }}/deploy"
   become: true

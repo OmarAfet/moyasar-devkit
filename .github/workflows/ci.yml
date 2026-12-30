@@ -114,7 +114,7 @@ jobs:
       - run: tflint --init && tflint --format compact
 
   ansible:
-    name: Ansible (lint, converge twice on CentOS Stream 9)
+    name: Ansible (lint, deploy twice on CentOS Stream 9)
     runs-on: ubuntu-latest
     defaults:
       run:

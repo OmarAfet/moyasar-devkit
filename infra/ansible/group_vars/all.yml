@@ -18,3 +18,4 @@ relay_version: main
 relay_dir: /opt/moyasar-devkit
 relay_host: ""                    # public DNS name, e.g. mdk-relay.duckdns.org (required by the relay role)
 relay_monitoring: true            # start the Prometheus/Grafana profile too
+relay_health_validate_certs: true # tests/converge.sh sets false: Caddy's local certificate for localhost

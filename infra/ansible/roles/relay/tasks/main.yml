@@ -40,6 +40,7 @@
   ansible.builtin.uri:
     url: "https://{{ relay_host }}/up"
     status_code: 200
+    validate_certs: "{{ relay_health_validate_certs | bool }}"
   register: relay_health
   retries: 30
   delay: 10
