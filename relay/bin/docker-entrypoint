@@ -1,7 +1,11 @@
 #!/bin/bash -e
 
-# If running the rails server then create or migrate existing database
-if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
+# Create or migrate the database before the web server starts.
+# Match "rails server" anywhere in the command, not only as the last two arguments: the
+# Dockerfile runs "./bin/thrust ./bin/rails server", while Render runs its dockerCommand
+# through a shell ("/bin/sh -c './bin/rails server'"). The first Render deploy on 2026-12-30
+# skipped migrations because the old check looked only at the last two arguments.
+if [[ "$*" == *"rails server"* ]]; then
   ./bin/rails db:prepare
 fi
 
