@@ -42,6 +42,11 @@ pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
 # hosts that give one process only. With a second process available, run `bundle exec sidekiq`
 # instead (deploy/compose.yaml does), so slow jobs never share threads with web requests.
 if ENV["SIDEKIQ_EMBEDDED"] == "1"
+  # Single mode only. Render sets WEB_CONCURRENCY, which Puma 7+ reads as a worker count; in
+  # cluster mode the stop hook runs inside a signal trap, where Sidekiq cannot take its locks
+  # (ThreadError seen on Render, 2026-12-30), and workers would double memory on a 512 MB plan.
+  workers 0
+
   embedded_sidekiq = nil
 
   after_booted do
@@ -52,7 +57,9 @@ if ENV["SIDEKIQ_EMBEDDED"] == "1"
     embedded_sidekiq.run
   end
 
+  # Puma fires this hook from its signal trap, and Ruby forbids taking a Mutex there
+  # (Sidekiq#stop does), so Sidekiq stops on a normal thread that the hook waits for.
   after_stopped do
-    embedded_sidekiq&.stop
+    Thread.new { embedded_sidekiq&.stop }.join
   end
 end

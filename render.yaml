@@ -10,9 +10,11 @@ services:
     plan: free
     region: frankfurt
     rootDir: relay
-    # Puma directly, not Thruster: Render sets PORT and config/puma.rb binds to it. The image's
-    # entrypoint runs db:prepare first, because the command ends in "./bin/rails server".
-    dockerCommand: ./bin/rails server
+    # Puma directly, not Thruster: Render sets PORT and config/puma.rb binds to it.
+    # The entrypoint script is called explicitly because Render's Docker Command did not run the
+    # image's ENTRYPOINT (2026-12-30: two deploys started with no tables). It runs db:prepare,
+    # then execs the server. A free web service has no pre-deploy step for migrations.
+    dockerCommand: ./bin/docker-entrypoint ./bin/rails server
     healthCheckPath: /up
     envVars:
       - key: DATABASE_URL

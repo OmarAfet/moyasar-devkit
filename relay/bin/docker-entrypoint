@@ -1,10 +1,11 @@
 #!/bin/bash -e
 
 # Create or migrate the database before the web server starts.
-# Match "rails server" anywhere in the command, not only as the last two arguments: the
-# Dockerfile runs "./bin/thrust ./bin/rails server", while Render runs its dockerCommand
-# through a shell ("/bin/sh -c './bin/rails server'"). The first Render deploy on 2026-12-30
-# skipped migrations because the old check looked only at the last two arguments.
+# It matches "rails server" anywhere in the command, so it works for the Dockerfile's
+# "./bin/thrust ./bin/rails server" and for "./bin/docker-entrypoint ./bin/rails server".
+# On Render this script does not run as the image ENTRYPOINT: Render's Docker Command replaced
+# the start, and the first two deploys (2026-12-30) started with no tables. render.yaml
+# therefore calls this script explicitly.
 if [[ "$*" == *"rails server"* ]]; then
   ./bin/rails db:prepare
 fi
