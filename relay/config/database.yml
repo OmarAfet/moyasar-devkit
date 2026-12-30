@@ -17,7 +17,8 @@ default: &default
   encoding: unicode
   # For details on connection pooling, see Rails configuration guide
   # https://guides.rubyonrails.org/configuring.html#database-pooling
-  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  # Puma threads, plus Sidekiq's threads when Sidekiq runs inside Puma (SIDEKIQ_EMBEDDED=1).
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 }.to_i + (ENV["SIDEKIQ_EMBEDDED"] == "1" ? ENV.fetch("SIDEKIQ_CONCURRENCY") { 2 }.to_i + 1 : 0) %>
 
 
 development:
@@ -58,21 +59,8 @@ test:
   <<: *default
   database: relay_test
 
-# As with config/credentials.yml, you never want to store sensitive information,
-# like your database password, in your source code. If your source code is
-# ever seen by anyone, they now have access to your database.
-#
-# Instead, provide the password or a full connection URL as an environment
-# variable when you boot the app. For example:
-#
-#   DATABASE_URL="postgres://myuser:mypass@localhost/somedatabase"
-#
-# If the connection URL is provided in the special DATABASE_URL environment
-# variable, Rails will automatically merge its configuration values on top of
-# the values provided in this file. Alternatively, you can specify a connection
-# URL environment variable explicitly:
-#
-#   production:
+# Production reads the whole connection (host, user, password, database) from DATABASE_URL,
+# set by deploy/compose.yaml or by Render (render.yaml). Never put a password in this file.
+production:
   <<: *default
-  # One URL holds host, user, password and database (set by deploy/compose.yaml or the host).
   url: <%= ENV["DATABASE_URL"] %>
